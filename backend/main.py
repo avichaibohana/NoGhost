@@ -11,7 +11,7 @@ supabase: Client | None = None
 if SUPABASE_URL and SUPABASE_KEY:
     supabase = create_client(SUPABASE_URL, SUPABASE_KEY)
 
-app = FastAPI(title="Hospital Visit API")
+app = FastAPI(title="NoGhost API")
 
 app.add_middleware(
     CORSMiddleware,
@@ -25,6 +25,11 @@ app.add_middleware(
 class VisitPing(BaseModel):
     requester_name: str
     hospital: str = "שיבא"
+
+
+@app.get("/")
+def root():
+    return {"service": "NoGhost API", "status": "ok"}
 
 
 @app.get("/health")
