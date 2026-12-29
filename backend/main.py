@@ -81,3 +81,34 @@ def create_visit(payload: VisitPing):
         return {"created": response.data, "mode": "supabase"}
     except Exception as exc:
         raise HTTPException(status_code=500, detail=str(exc))
+
+
+@app.get("/rooms")
+def list_rooms():
+    """List physical rooms with their current status (AB#127 support).
+
+    Returns {"rooms": [...]} ordered by room_number, with exactly the
+    fields the rooms screen reads. Returns 503 when Supabase is not
+    configured and 502 when the query fails, so the frontend falls back
+    to its sample data instead of showing an empty list as real.
+    """
+    supabase = get_supabase_client_or_none()
+    if not supabase:
+        raise HTTPException(
+            status_code=503, detail="Supabase is not configured"
+        )
+    try:
+        response = (
+            supabase.table("rooms")
+            .select(
+                "id, room_number, name, building, floor, capacity, "
+                "status, is_active"
+            )
+            .order("room_number")
+            .execute()
+        )
+        return {"rooms": response.data or []}
+    except Exception as exc:
+        raise HTTPException(
+            status_code=502, detail=f"Supabase query failed: {exc}"
+        )
