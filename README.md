@@ -18,3 +18,4 @@
 * בדיקת הגדרה מהירה: `GET /health` מחזיר `supabase_configured: true` כשהמשתנים מוגדרים כראוי.
 * בדיקת שאילתה אמיתית (AB#120): `GET /health/db` מריץ `SELECT` פשוט מול Supabase ומחזיר סטטוס בלי נתוני שורות; אם החיבור לא מוגדר מתקבל 503, ואם השאילתה נכשלת מתקבל 502. אפשר גם להריץ מהטרמינל: `python scripts/check_supabase_query.py` (אופציונלי: שם טבלה כארגומנט, או משתנה `SUPABASE_CHECK_TABLE`; ברירת המחדל היא `visits`).
 * טסטים להגדרות החיבור ולבדיקת השאילתה (בלי רשת): מתוך תיקיית `backend` מריצים `python -m unittest discover -s tests`.
+* טבלת המשתמשים (AB#121, AB#122): התכנון ב-`docs/users-table-schema.md`, והיצירה כמיגרציה ב-`supabase/migrations/20261229000000_create_users_table.sql`. מפעילים עם `supabase db push` או בהרצת הקובץ ב-SQL Editor בדשבורד של Supabase. אחרי ההפעלה מאמתים עם `python scripts/check_users_table.py` (מוסיף משתמש בדיקה, שולף אותו ומוחק אותו; דורש מפתח service-role של ה-backend ב-`.env`, כי RLS חוסם את מפתח ה-anon).
