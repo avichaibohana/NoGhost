@@ -2,7 +2,12 @@ from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 
-from db import get_supabase_client_or_none, is_supabase_configured
+from db import (
+    SupabaseConfigError,
+    check_database_connection,
+    get_supabase_client_or_none,
+    is_supabase_configured,
+)
 
 app = FastAPI(title="NoGhost API")
 
@@ -31,6 +36,23 @@ def health_check():
         "status": "ok",
         "supabase_configured": is_supabase_configured(),
     }
+
+
+@app.get("/health/db")
+def database_health_check():
+    """Run a real SELECT against Supabase (AB#120).
+
+    Returns 503 when the connection is not configured and 502 when the
+    query itself fails, so a broken database is never reported as healthy.
+    """
+    try:
+        return check_database_connection()
+    except SupabaseConfigError as exc:
+        raise HTTPException(status_code=503, detail=str(exc))
+    except Exception as exc:
+        raise HTTPException(
+            status_code=502, detail=f"Supabase query failed: {exc}"
+        )
 
 
 @app.get("/visits")

@@ -62,5 +62,58 @@ class SupabaseSettingsTests(unittest.TestCase):
             self.assertNotIn("super-secret-value", str(ctx.exception))
 
 
+class _FakeQuery:
+    def __init__(self, rows):
+        self._rows = rows
+
+    def select(self, *_args, **_kwargs):
+        return self
+
+    def limit(self, *_args, **_kwargs):
+        return self
+
+    def execute(self):
+        return mock.Mock(data=self._rows)
+
+
+class _FakeClient:
+    def __init__(self, rows):
+        self._rows = rows
+        self.requested_table = None
+
+    def table(self, name):
+        self.requested_table = name
+        return _FakeQuery(self._rows)
+
+
+class DatabaseCheckTests(unittest.TestCase):
+    def test_check_query_returns_status_without_row_data(self):
+        client = _FakeClient(rows=[{"id": 1, "requester_name": "test"}])
+        result = db.check_database_connection(client=client, table="visits")
+        self.assertEqual(client.requested_table, "visits")
+        self.assertEqual(
+            result,
+            {
+                "status": "ok",
+                "database": "supabase",
+                "table": "visits",
+                "rows_returned": 1,
+            },
+        )
+
+    def test_check_query_on_empty_table_is_ok(self):
+        result = db.check_database_connection(client=_FakeClient(rows=[]))
+        self.assertEqual(result["status"], "ok")
+        self.assertEqual(result["rows_returned"], 0)
+
+    def test_check_table_can_come_from_environment(self):
+        client = _FakeClient(rows=[])
+        with mock.patch.dict(
+            os.environ, {"SUPABASE_CHECK_TABLE": "users"}, clear=True
+        ):
+            result = db.check_database_connection(client=client)
+        self.assertEqual(result["table"], "users")
+
+
 if __name__ == "__main__":
     unittest.main()

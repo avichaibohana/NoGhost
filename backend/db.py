@@ -91,3 +91,34 @@ def get_supabase_client_or_none() -> Client | None:
     if not is_supabase_configured():
         return None
     return get_supabase_client()
+
+
+# Table used by the connection check query. "visits" is the table the
+# existing backend endpoints already query; override with the
+# SUPABASE_CHECK_TABLE environment variable (for example "users" once
+# AB#122 creates it).
+DEFAULT_CHECK_TABLE = "visits"
+
+
+def check_database_connection(
+    client: Client | None = None, table: str | None = None
+) -> dict:
+    """Run a simple SELECT against Supabase and report the result (AB#120).
+
+    Returns a small status dict without any row data, so it is safe to
+    expose from a health endpoint. Raises SupabaseConfigError when the
+    connection is not configured, and lets query errors propagate so the
+    caller can report them.
+    """
+    check_table = (
+        table or os.getenv("SUPABASE_CHECK_TABLE", "").strip() or DEFAULT_CHECK_TABLE
+    )
+    supabase = client if client is not None else get_supabase_client()
+    response = supabase.table(check_table).select("*").limit(1).execute()
+    rows = response.data or []
+    return {
+        "status": "ok",
+        "database": "supabase",
+        "table": check_table,
+        "rows_returned": len(rows),
+    }
