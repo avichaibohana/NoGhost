@@ -1,15 +1,8 @@
-import os
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
-from supabase import create_client, Client
 
-SUPABASE_URL = os.getenv("SUPABASE_URL", "")
-SUPABASE_KEY = os.getenv("SUPABASE_KEY", "")
-
-supabase: Client | None = None
-if SUPABASE_URL and SUPABASE_KEY:
-    supabase = create_client(SUPABASE_URL, SUPABASE_KEY)
+from db import get_supabase_client_or_none, is_supabase_configured
 
 app = FastAPI(title="NoGhost API")
 
@@ -36,12 +29,13 @@ def root():
 def health_check():
     return {
         "status": "ok",
-        "supabase_configured": bool(SUPABASE_URL and SUPABASE_KEY),
+        "supabase_configured": is_supabase_configured(),
     }
 
 
 @app.get("/visits")
 def list_visits():
+    supabase = get_supabase_client_or_none()
     if not supabase:
         return {"items": [], "mode": "local_without_supabase"}
     try:
@@ -57,6 +51,7 @@ def create_visit(payload: VisitPing):
         "requester_name": payload.requester_name,
         "hospital": payload.hospital,
     }
+    supabase = get_supabase_client_or_none()
     if not supabase:
         return {"created": record, "mode": "local_without_supabase"}
     try:

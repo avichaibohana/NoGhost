@@ -8,8 +8,12 @@
 * בנייה והרצה של התשתית מתבצעות באמצעות Docker:
   ```bash
   docker compose up --build
+  ```
 
-## Supabase (Sprint1, AB#114)
+## Supabase (Sprint1, AB#114, AB#119)
 * נוצר פרויקט Supabase בשם `NoGhost` באזור Central EU (Frankfurt), eu-central-1.
 * כדי לחבר את השרת למסד הנתונים: העתיקו את `.env.example` לקובץ `.env` מקומי ומלאו `SUPABASE_URL` ו-`SUPABASE_KEY` מהגדרות הפרויקט ב-Supabase (Settings -> API).
 * קובץ `.env` אינו מועלה ל-Git. אין לשתף מפתחות אמיתיים בקוד, בצ'אט או ב-README.
+* החיבור מוגדר ב-`backend/db.py`: הוא טוען את ה-`.env`, מוודא ש-`SUPABASE_URL` הוא כתובת https תקינה ושלא נשארו ערכי הדוגמה מ-`.env.example`, ויוצר לקוח Supabase אחד משותף לכל השרת. אם ההגדרות חסרות, מתקבלת שגיאה ברורה שמציינת מה חסר (בלי לחשוף את המפתח).
+* בדיקת הגדרה מהירה: `GET /health` מחזיר `supabase_configured: true` כשהמשתנים מוגדרים כראוי.
+* טסטים להגדרות החיבור (בלי רשת): מתוך תיקיית `backend` מריצים `python -m unittest discover -s tests`.
