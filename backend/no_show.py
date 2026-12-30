@@ -60,3 +60,44 @@ def is_overdue_no_show(booking, now=None, grace=NO_SHOW_GRACE):
 def find_overdue_no_shows(bookings, now=None, grace=NO_SHOW_GRACE):
     """Filter a scanned list down to bookings marked for cancellation."""
     return [b for b in bookings if is_overdue_no_show(b, now=now, grace=grace)]
+
+
+def scan_no_shows(supabase, now=None, expire=None):
+    """AB#132: one periodic-scan pass over active bookings.
+
+    Fetches active bookings without check-in (AB#131), identifies those
+    past the 10-minute limit (AB#133), and hands the actual
+    cancellation + room release to ``expire`` — by default
+    ``expire_no_show_bookings`` from AB#135/AB#136, so the cancellation
+    logic is not duplicated. Returns a summary dict.
+    """
+    scanned = fetch_active_bookings_without_checkin(supabase)
+    overdue = find_overdue_no_shows(scanned, now=now)
+    expired_ids = []
+    if overdue:
+        if expire is None:
+            from main import expire_no_show_bookings as expire
+        expired_ids = expire(supabase, now=now)
+    return {
+        "scanned": len(scanned),
+        "overdue_booking_ids": [b["id"] for b in overdue],
+        "expired_booking_ids": expired_ids,
+    }
+
+
+def run_periodic_scan(supabase, interval_seconds=60, iterations=None,
+                      expire=None, sleep=None):
+    """Run scan_no_shows every ``interval_seconds`` (story 29).
+
+    ``iterations`` bounds the loop for tests/jobs; None runs forever.
+    Returns the list of per-pass summaries.
+    """
+    import time
+    sleep = sleep or time.sleep
+    summaries = []
+    while iterations is None or len(summaries) < iterations:
+        summaries.append(scan_no_shows(supabase, expire=expire))
+        if iterations is not None and len(summaries) >= iterations:
+            break
+        sleep(interval_seconds)
+    return summaries
