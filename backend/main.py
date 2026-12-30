@@ -160,3 +160,81 @@ def expire_no_shows():
         return {"expired_booking_ids": expired, "count": len(expired)}
     except Exception as exc:
         raise HTTPException(status_code=502, detail=f"Supabase query failed: {exc}")
+
+
+
+class BookingCreate(BaseModel):
+    user_id: str
+    room_id: str
+    starts_at: datetime
+    ends_at: datetime
+
+
+ACTIVE_BOOKING_STATUSES = ("active", "checked_in")
+
+
+def find_user_booking_conflict(supabase, user_id, starts_at, ends_at):
+    """AB#137: an active booking of the same user overlapping the window."""
+    resp = (
+        supabase.table("bookings")
+        .select("id, room_id, starts_at, ends_at, status")
+        .eq("user_id", user_id)
+        .in_("status", list(ACTIVE_BOOKING_STATUSES))
+        .lt("starts_at", ends_at.isoformat())
+        .gt("ends_at", starts_at.isoformat())
+        .execute()
+    )
+    rows = resp.data or []
+    return rows[0] if rows else None
+
+
+@app.post("/bookings", status_code=201)
+def create_booking(payload: BookingCreate):
+    """Create a booking, blocking duplicates server-side (AB#78).
+
+    A user who already holds an active booking overlapping the requested
+    window gets 409 with a clear Hebrew message, whichever room they ask
+    for. The database exclusion constraint still guards the same room
+    against overlapping bookings by different users; its rejection is
+    also surfaced as 409.
+    """
+    starts_at = _parse_dt(payload.starts_at)
+    ends_at = _parse_dt(payload.ends_at)
+    if ends_at <= starts_at:
+        raise HTTPException(
+            status_code=422,
+            detail="זמן הסיום חייב להיות אחרי זמן ההתחלה",
+        )
+    supabase = get_supabase_client_or_none()
+    if not supabase:
+        raise HTTPException(status_code=503, detail="Supabase is not configured")
+    try:
+        conflict = find_user_booking_conflict(
+            supabase, payload.user_id, starts_at, ends_at
+        )
+        if conflict:
+            raise HTTPException(
+                status_code=409,
+                detail="כבר יש לך הזמנה פעילה בזמן הזה, אי אפשר להזמין חדר נוסף במקביל",
+            )
+        record = {
+            "user_id": payload.user_id,
+            "room_id": payload.room_id,
+            "starts_at": starts_at.isoformat(),
+            "ends_at": ends_at.isoformat(),
+            "status": "active",
+        }
+        response = supabase.table("bookings").insert(record).execute()
+        created = (response.data or [record])[0]
+        return {"booking": created}
+    except HTTPException:
+        raise
+    except Exception as exc:
+        if "bookings_no_overlap" in str(exc) or "exclusion" in str(exc).lower():
+            raise HTTPException(
+                status_code=409,
+                detail="החדר כבר מוזמן בזמן הזה",
+            )
+        raise HTTPException(
+            status_code=502, detail=f"Supabase query failed: {exc}"
+        )
