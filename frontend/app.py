@@ -134,9 +134,28 @@ else:  # Older Streamlit without fragments: manual refresh still works.
 
 st.divider()
 st.subheader("ההזמנה הפעילה שלי")
-# AB#145: view only for now; AB#146 wires this to the server data.
-for line in booking_lines(st.session_state.get("active_booking")):
-    st.write(line)
+
+
+def fetch_active_booking(user_id):
+    """AB#146: GET /bookings/active -> booking dict or None."""
+    res = requests.get(
+        f"{BACKEND_URL}/bookings/active",
+        params={"user_id": user_id}, timeout=5,
+    )
+    res.raise_for_status()
+    payload = res.json()
+    return payload.get("booking") if isinstance(payload, dict) else None
+
+
+user_id = st.text_input("מזהה משתמש", key="active_booking_user_id")
+if user_id:
+    try:
+        active = fetch_active_booking(user_id)
+    except Exception as exc:
+        st.error(f"שגיאה בטעינת ההזמנה הפעילה: {exc}")
+        active = None
+    for line in booking_lines({"booking": active}):
+        st.write(line)
 
 st.divider()
 with st.expander("בדיקת חיבור לשרת"):
