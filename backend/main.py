@@ -2,6 +2,7 @@ from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 
+from no_show import scan_no_shows
 from db import (
     SupabaseConfigError,
     check_database_connection,
@@ -158,5 +159,17 @@ def expire_no_shows():
     try:
         expired = expire_no_show_bookings(supabase)
         return {"expired_booking_ids": expired, "count": len(expired)}
+    except Exception as exc:
+        raise HTTPException(status_code=502, detail=f"Supabase query failed: {exc}")
+
+
+@app.post("/bookings/scan-no-shows")
+def scan_no_shows_endpoint():
+    """AB#132: run one no-show scan pass (also usable by a scheduler)."""
+    supabase = get_supabase_client_or_none()
+    if not supabase:
+        raise HTTPException(status_code=503, detail="Supabase is not configured")
+    try:
+        return scan_no_shows(supabase, expire=expire_no_show_bookings)
     except Exception as exc:
         raise HTTPException(status_code=502, detail=f"Supabase query failed: {exc}")
