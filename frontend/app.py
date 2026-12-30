@@ -17,6 +17,7 @@ from datetime import datetime
 import requests
 import streamlit as st
 
+from active_booking import booking_lines, booking_view
 from rooms import (
     SAMPLE_ROOMS,
     count_available,
@@ -130,6 +131,12 @@ if hasattr(st, "fragment"):
     rooms_section()
 else:  # Older Streamlit without fragments: manual refresh still works.
     render_rooms()
+
+st.divider()
+st.subheader("ההזמנה הפעילה שלי")
+# AB#145: view only for now; AB#146 wires this to the server data.
+for line in booking_lines(st.session_state.get("active_booking")):
+    st.write(line)
 
 st.divider()
 with st.expander("בדיקת חיבור לשרת"):
