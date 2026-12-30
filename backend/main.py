@@ -112,3 +112,51 @@ def list_rooms():
         raise HTTPException(
             status_code=502, detail=f"Supabase query failed: {exc}"
         )
+
+
+from datetime import datetime, timedelta, timezone
+
+
+def _parse_dt(value):
+    if isinstance(value, datetime):
+        return value if value.tzinfo else value.replace(tzinfo=timezone.utc)
+    return datetime.fromisoformat(str(value).replace("Z", "+00:00"))
+
+
+def expire_no_show_bookings(supabase, now=None):
+    """AB#135/AB#136: cancel active bookings with no check-in after 10 min
+    from starts_at, and release their rooms to available."""
+    now = now or datetime.now(timezone.utc)
+    cutoff = now - timedelta(minutes=10)
+    resp = (
+        supabase.table("bookings")
+        .select("id, room_id, starts_at, status, checked_in_at")
+        .eq("status", "active")
+        .is_("checked_in_at", "null")
+        .lte("starts_at", cutoff.isoformat())
+        .execute()
+    )
+    expired = []
+    for booking in resp.data or []:
+        if _parse_dt(booking["starts_at"]) > cutoff:
+            continue
+        supabase.table("bookings").update(
+            {"status": "expired_no_show"}
+        ).eq("id", booking["id"]).execute()
+        supabase.table("rooms").update({"status": "available"}).eq(
+            "id", booking["room_id"]
+        ).execute()
+        expired.append(booking["id"])
+    return expired
+
+
+@app.post("/bookings/expire-no-shows")
+def expire_no_shows():
+    supabase = get_supabase_client_or_none()
+    if not supabase:
+        raise HTTPException(status_code=503, detail="Supabase is not configured")
+    try:
+        expired = expire_no_show_bookings(supabase)
+        return {"expired_booking_ids": expired, "count": len(expired)}
+    except Exception as exc:
+        raise HTTPException(status_code=502, detail=f"Supabase query failed: {exc}")
