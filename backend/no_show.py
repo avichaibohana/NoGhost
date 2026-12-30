@@ -34,7 +34,8 @@ NO_SHOW_GRACE = timedelta(minutes=10)
 def _parse_dt(value):
     if isinstance(value, datetime):
         return value if value.tzinfo else value.replace(tzinfo=timezone.utc)
-    return datetime.fromisoformat(str(value).replace("Z", "+00:00"))
+    parsed = datetime.fromisoformat(str(value).replace("Z", "+00:00"))
+    return parsed if parsed.tzinfo else parsed.replace(tzinfo=timezone.utc)
 
 
 def is_overdue_no_show(booking, now=None, grace=NO_SHOW_GRACE):
