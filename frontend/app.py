@@ -17,6 +17,7 @@ from datetime import datetime
 import requests
 import streamlit as st
 
+from active_booking import booking_lines, booking_view
 from rooms import (
     SAMPLE_ROOMS,
     count_available,
@@ -130,6 +131,31 @@ if hasattr(st, "fragment"):
     rooms_section()
 else:  # Older Streamlit without fragments: manual refresh still works.
     render_rooms()
+
+st.divider()
+st.subheader("ההזמנה הפעילה שלי")
+
+
+def fetch_active_booking(user_id):
+    """AB#146: GET /bookings/active -> booking dict or None."""
+    res = requests.get(
+        f"{BACKEND_URL}/bookings/active",
+        params={"user_id": user_id}, timeout=5,
+    )
+    res.raise_for_status()
+    payload = res.json()
+    return payload.get("booking") if isinstance(payload, dict) else None
+
+
+user_id = st.text_input("מזהה משתמש", key="active_booking_user_id")
+if user_id:
+    try:
+        active = fetch_active_booking(user_id)
+    except Exception as exc:
+        st.error(f"שגיאה בטעינת ההזמנה הפעילה: {exc}")
+        active = None
+    for line in booking_lines({"booking": active}):
+        st.write(line)
 
 st.divider()
 with st.expander("בדיקת חיבור לשרת"):
